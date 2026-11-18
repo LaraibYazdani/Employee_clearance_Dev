@@ -304,6 +304,7 @@ export const POST = withAuth(async (req: AuthenticatedRequest) => {
     exitInterview?: string
     trainingBond?: string
     otherQuery?: string
+    hrbpId?: string
   }
 
   try {
@@ -321,6 +322,31 @@ export const POST = withAuth(async (req: AuthenticatedRequest) => {
     const employee = await prisma.user.findUnique({ where: { id: body.employeeId } })
     if (!employee) {
       return NextResponse.json({ error: 'Employee not found' }, { status: 404 })
+    }
+
+    // Block duplicate active clearances — only one clearance per employee at a time
+    const activeClearance = await prisma.clearanceRequest.findFirst({
+      where: { employee_id: body.employeeId, status: { notIn: ['COMPLETED'] } },
+      select: { id: true, status: true },
+    })
+    if (activeClearance) {
+      return NextResponse.json(
+        {
+          error: 'Conflict',
+          message: `An active clearance (${activeClearance.status}) already exists for ${employee.full_name}. Only one clearance can be active at a time.`,
+        },
+        { status: 409 }
+      )
+    }
+
+    // Determine initiated_by_hrbp_id — SUPER_ADMIN may delegate to a specific HRBP
+    let initiatedByHrbpId = user.id
+    if (user.roles.includes('SUPER_ADMIN') && body.hrbpId) {
+      const hrbpUser = await prisma.user.findUnique({ where: { id: body.hrbpId }, select: { id: true } })
+      if (!hrbpUser) {
+        return NextResponse.json({ error: 'Specified HRBP user not found' }, { status: 400 })
+      }
+      initiatedByHrbpId = body.hrbpId
     }
 
     // Verify via SF in real-time that the initiating user is the HRBP for this employee.
@@ -425,7 +451,7 @@ export const POST = withAuth(async (req: AuthenticatedRequest) => {
         const newClearance = await tx.clearanceRequest.create({
           data: {
             employee_id: body.employeeId!,
-            initiated_by_hrbp_id: user.id,
+            initiated_by_hrbp_id: initiatedByHrbpId,
             status: 'IN_PROGRESS',
             date_of_leaving: body.dateOfLeaving ? new Date(body.dateOfLeaving) : null,
             issued_by: body.issuedBy ?? null,

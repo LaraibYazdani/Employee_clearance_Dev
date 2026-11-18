@@ -546,14 +546,117 @@ function ExitInterviewFilePicker({
 }
 
 /* ─────────────────────────────────────────────
+   HRBP Search (admin-only)
+───────────────────────────────────────────── */
+function HRBPSearch({
+  token,
+  onSelect,
+}: {
+  token: string | null
+  onSelect: (user: User) => void
+}) {
+  const [query, setQuery] = useState('')
+  const [results, setResults] = useState<User[]>([])
+  const [searching, setSearching] = useState(false)
+  const [open, setOpen] = useState(false)
+  const wrapperRef = useRef<HTMLDivElement>(null)
+  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  const search = useCallback(
+    async (q: string) => {
+      if (!q.trim() || !token) { setResults([]); setOpen(false); return }
+      setSearching(true)
+      try {
+        const res = await fetch(`/api/users/search?q=${encodeURIComponent(q)}`, {
+          headers: { Authorization: `Bearer ${token}` },
+        })
+        if (res.ok) {
+          const data = await res.json()
+          const users: User[] = Array.isArray(data) ? data : (data.users ?? [])
+          setResults(users)
+          setOpen(true)
+        }
+      } finally { setSearching(false) }
+    },
+    [token]
+  )
+
+  const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const val = e.target.value
+    setQuery(val)
+    if (debounceRef.current) clearTimeout(debounceRef.current)
+    debounceRef.current = setTimeout(() => search(val), 300)
+  }
+
+  useEffect(() => {
+    function handler(e: MouseEvent) {
+      if (wrapperRef.current && !wrapperRef.current.contains(e.target as Node)) setOpen(false)
+    }
+    document.addEventListener('mousedown', handler)
+    return () => document.removeEventListener('mousedown', handler)
+  }, [])
+
+  return (
+    <div ref={wrapperRef} className="relative max-w-xl mx-auto mt-6">
+      <label className="block text-sm font-medium text-gray-700 mb-2">
+        Assign HRBP <span className="text-red-500">*</span>
+        <span className="ml-2 text-xs font-normal text-gray-400">(search by name or employee ID)</span>
+      </label>
+      <div className="relative">
+        <span className="absolute inset-y-0 left-3 flex items-center text-gray-400 pointer-events-none">
+          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+          </svg>
+        </span>
+        <input
+          type="text"
+          value={query}
+          onChange={handleChange}
+          onFocus={() => results.length > 0 && setOpen(true)}
+          placeholder="Type HRBP name or employee ID..."
+          className="w-full pl-10 pr-4 py-2.5 rounded-lg border border-gray-300 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 text-sm outline-none transition"
+        />
+        {searching && (
+          <span className="absolute inset-y-0 right-3 flex items-center">
+            <svg className="animate-spin w-4 h-4 text-indigo-500" fill="none" viewBox="0 0 24 24">
+              <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+              <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
+            </svg>
+          </span>
+        )}
+      </div>
+      {open && results.length > 0 && (
+        <ul className="absolute z-50 mt-1 w-full bg-white border border-gray-200 rounded-xl shadow-lg overflow-hidden max-h-64 overflow-y-auto">
+          {results.map((u) => (
+            <li key={u.id}>
+              <button
+                type="button"
+                className="w-full text-left px-4 py-3 hover:bg-indigo-50 transition-colors flex flex-col gap-0.5"
+                onClick={() => { onSelect(u); setQuery(u.full_name); setOpen(false) }}
+              >
+                <span className="font-medium text-gray-900 text-sm">{u.full_name}</span>
+                <span className="text-xs text-gray-500">{u.sf_employee_id} &bull; {u.department ?? 'N/A'}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  )
+}
+
+/* ─────────────────────────────────────────────
    Main Page
 ───────────────────────────────────────────── */
 export default function InitiateClearancePage() {
   const router = useRouter()
   const { token, user } = useAuth()
 
+  const isSuperAdmin = user?.roles?.includes('SUPER_ADMIN') ?? false
+
   const [step, setStep] = useState(1)
   const [selectedEmployee, setSelectedEmployee] = useState<User | null>(null)
+  const [hrbpOverride, setHrbpOverride] = useState<User | null>(null)
   const [formData, setFormData] = useState<FormData>({
     issued_by: '',
     date_of_leaving: '',
@@ -610,6 +713,7 @@ export default function InitiateClearancePage() {
           exitInterview: formData.exit_interview || undefined,
           trainingBond: formData.training_bond || undefined,
           otherQuery: formData.other_query || undefined,
+          hrbpId: hrbpOverride?.id || undefined,
         }),
       })
       if (!res.ok) {
@@ -664,6 +768,7 @@ export default function InitiateClearancePage() {
             <div className="py-6">
               <EmployeeSearch token={token} onSelect={(emp) => {
                 setSelectedEmployee(emp)
+                setHrbpOverride(null)
                 setHrbpError(null)
               }} />
               {selectedEmployee && (
@@ -675,6 +780,20 @@ export default function InitiateClearancePage() {
                   </p>
                 </div>
               )}
+
+              {/* Admin-only: assign HRBP */}
+              {isSuperAdmin && selectedEmployee && (
+                <>
+                  <HRBPSearch token={token} onSelect={setHrbpOverride} />
+                  {hrbpOverride && (
+                    <div className="mt-3 max-w-xl mx-auto p-3 bg-green-50 border border-green-200 rounded-xl text-sm text-green-800">
+                      <p className="font-semibold">HRBP: {hrbpOverride.full_name}</p>
+                      <p className="text-green-600">{hrbpOverride.sf_employee_id}</p>
+                    </div>
+                  )}
+                </>
+              )}
+
               {hrbpError && (
                 <div className="mt-4 max-w-xl mx-auto rounded-lg bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-700">
                   {hrbpError}
@@ -682,7 +801,7 @@ export default function InitiateClearancePage() {
               )}
               <div className="flex justify-end mt-8 max-w-xl mx-auto">
                 <Button
-                  disabled={!selectedEmployee}
+                  disabled={!selectedEmployee || (isSuperAdmin && !hrbpOverride)}
                   loading={verifying}
                   onClick={async () => {
                     if (!selectedEmployee || !token) return
@@ -875,6 +994,9 @@ export default function InitiateClearancePage() {
                   label="Date of Leaving"
                   value={formData.date_of_leaving ? formatDatePKT(formData.date_of_leaving) : undefined}
                 />
+                {hrbpOverride && (
+                  <SummaryRow label="Assigned HRBP" value={`${hrbpOverride.full_name} (${hrbpOverride.sf_employee_id})`} />
+                )}
               </div>
 
               {submitError && (
