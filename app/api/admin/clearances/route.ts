@@ -45,8 +45,9 @@ export const GET = withAuth(async (req: AuthenticatedRequest) => {
 
     if (search.trim()) {
       where.OR = [
-        { employee: { full_name: { contains: search, mode: 'insensitive' } } },
-        { employee: { sf_employee_id: { contains: search, mode: 'insensitive' } } },
+        { id: { contains: search } },
+        { employee: { full_name: { contains: search } } },
+        { employee: { sf_employee_id: { contains: search } } },
       ]
     }
 

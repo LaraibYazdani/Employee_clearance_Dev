@@ -128,7 +128,7 @@ function buildHTML(data: {
   const financeGroupBlocks = GROUP_ORDER.map((groupKey) => {
     const groupEntries = financeEntries.filter((e: any) => e.section_group === groupKey)
     if (!groupEntries.length) return ''
-    const total = groupEntries.reduce((sum: number, e: any) => sum + (e.amount_pkr ?? 0), 0)
+    const total = groupEntries.reduce((sum: number, e: any) => sum + (e.amount_pkr != null ? Number(e.amount_pkr) : 0), 0)
     const relevantFinSec = (() => {
       const sk = (s: any) => (s.section_key as string).toUpperCase()
       if (groupKey === 'PAYABLES' || groupKey === 'INVENTORY')
@@ -143,7 +143,7 @@ function buildHTML(data: {
       <tr>
         <td style="padding:5px 8px;border:1px solid #ccc;font-size:11px;">${e.gl_account ?? '—'}</td>
         <td style="padding:5px 8px;border:1px solid #ccc;font-size:11px;">${e.particulars}</td>
-        <td style="padding:5px 8px;border:1px solid #ccc;font-size:11px;text-align:right;">${e.amount_pkr != null ? fmtPKR(e.amount_pkr) : '0.00'}</td>
+        <td style="padding:5px 8px;border:1px solid #ccc;font-size:11px;text-align:right;">${e.amount_pkr != null ? fmtPKR(Number(e.amount_pkr)) : '—'}</td>
         <td style="padding:5px 8px;border:1px solid #ccc;font-size:11px;">
           ${relevantFinSec?.status === 'APPROVED' && relevantFinSec?.approver_name
             ? `${relevantFinSec.approver_name} | ${fmtDate(relevantFinSec.decision_at)}`
@@ -165,6 +165,32 @@ function buildHTML(data: {
         </td>
       </tr>`
   }).join('')
+
+  // ---- Deductions summary: all items across all sections with a deductible ----
+  const allDeductibleItems: { sectionLabel: string; description: string; deductibleDesc: string; amount: any }[] = []
+  for (const sec of sections) {
+    for (const item of (sec.clearance_items ?? [])) {
+      if (item.deductible_description || item.deductible_amount != null) {
+        allDeductibleItems.push({
+          sectionLabel: SECTION_LABELS[sec.section_key] ?? sec.section_key,
+          description: item.description ?? '',
+          deductibleDesc: item.deductible_description ?? '—',
+          amount: item.deductible_amount,
+        })
+      }
+    }
+  }
+  const deductionTotal = allDeductibleItems.reduce(
+    (sum, d) => sum + (d.amount != null ? Number(d.amount) : 0),
+    0
+  )
+  const deductionRows = allDeductibleItems.map((d) => `
+    <tr>
+      <td style="padding:5px 8px;border:1px solid #ccc;font-size:11px;">${d.sectionLabel}</td>
+      <td style="padding:5px 8px;border:1px solid #ccc;font-size:11px;">${d.description}</td>
+      <td style="padding:5px 8px;border:1px solid #ccc;font-size:11px;">${d.deductibleDesc}</td>
+      <td style="padding:5px 8px;border:1px solid #ccc;font-size:11px;text-align:right;">${d.amount != null ? fmtPKR(Number(d.amount)) : '—'}</td>
+    </tr>`).join('')
 
   // ---- Finance section item rows (company-specific finance sections) ----
   const finSectionItemRows = finSections.map((sec) => {
@@ -322,6 +348,27 @@ function buildHTML(data: {
     </thead>
     <tbody>${financeGroupBlocks}</tbody>
   </table>` : ''}` : ''}
+
+  <!-- ===== DEDUCTIONS SUMMARY ===== -->
+  ${allDeductibleItems.length ? `
+  <div class="section-heading">Deductions Summary</div>
+  <table>
+    <thead>
+      <tr>
+        <th style="width:20%;">Section</th>
+        <th style="width:30%;">Item</th>
+        <th style="width:30%;">Deductible Description</th>
+        <th style="width:20%;text-align:right;">Amount (PKR)</th>
+      </tr>
+    </thead>
+    <tbody>
+      ${deductionRows}
+      <tr style="background:#f5f5f5;">
+        <td colspan="3" style="padding:5px 8px;border:1px solid #ccc;font-size:11px;font-weight:bold;text-align:right;">Total Deductions:</td>
+        <td style="padding:5px 8px;border:1px solid #ccc;font-size:11px;font-weight:bold;text-align:right;">${fmtPKR(deductionTotal)}</td>
+      </tr>
+    </tbody>
+  </table>` : ''}
 
   <!-- ===== SECTION 5: PAYROLL SIGN-OFF ===== -->
   ${pmSection ? `

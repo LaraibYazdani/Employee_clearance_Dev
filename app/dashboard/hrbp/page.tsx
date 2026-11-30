@@ -90,6 +90,7 @@ export default function HRBPDashboard() {
 
   const [stats, setStats] = useState<DashboardStats | null>(null)
   const [clearances, setClearances] = useState<ClearanceRequest[]>([])
+  const [searchQuery, setSearchQuery] = useState('')
   const [loadingStats, setLoadingStats] = useState(false)
   const [loadingClearances, setLoadingClearances] = useState(false)
 
@@ -185,6 +186,18 @@ export default function HRBPDashboard() {
 
       {/* Clearances table */}
       <Card title="Clearance Requests">
+        {/* Search bar */}
+        {!loadingClearances && clearances.length > 0 && (
+          <div className="mb-4">
+            <input
+              type="text"
+              placeholder="Search by name, employee # or clearance ID…"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="w-full max-w-sm rounded-lg border border-gray-200 px-3 py-2 text-sm text-gray-800 placeholder-gray-400 focus:border-indigo-400 focus:ring-1 focus:ring-indigo-200 outline-none"
+            />
+          </div>
+        )}
         {loadingClearances ? (
           <div className="overflow-x-auto">
             <table className="min-w-full text-sm">
@@ -267,7 +280,25 @@ export default function HRBPDashboard() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100">
-                {clearances.map((c) => (
+                {(() => {
+                  const q = searchQuery.trim().toLowerCase()
+                  const filtered = q
+                    ? clearances.filter((c) =>
+                        c.id.toLowerCase().includes(q) ||
+                        (c.employee?.full_name ?? '').toLowerCase().includes(q) ||
+                        (c.employee?.sf_employee_id ?? '').toLowerCase().includes(q)
+                      )
+                    : clearances
+                  if (filtered.length === 0) {
+                    return (
+                      <tr>
+                        <td colSpan={7} className="px-4 py-8 text-center text-sm text-gray-400">
+                          No clearances match your search.
+                        </td>
+                      </tr>
+                    )
+                  }
+                  return filtered.map((c) => (
                   <tr
                     key={c.id}
                     className="hover:bg-gray-50 transition-colors"
@@ -313,7 +344,8 @@ export default function HRBPDashboard() {
                       </div>
                     </td>
                   </tr>
-                ))}
+                  ))
+                })()}
               </tbody>
             </table>
           </div>

@@ -62,10 +62,6 @@ export default function FinanceSection({
     setSaveSuccess(false)
   }
 
-  const allAmountsFilled = localEntries.every(
-    (e) => e.localAmount.trim() !== '' && !isNaN(Number(e.localAmount))
-  )
-
   const buildPayload = () =>
     localEntries.map((e) => ({
       id: e.id,
@@ -221,7 +217,7 @@ export default function FinanceSection({
           <Button
             className="bg-green-600 text-white hover:bg-green-700 border-transparent focus:ring-green-500"
             loading={approving}
-            disabled={!allAmountsFilled || saving}
+            disabled={saving}
             onClick={handleApprove}
           >
             Approve Finance Section

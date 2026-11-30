@@ -57,6 +57,7 @@ export default function ApproverDashboard() {
   const [clearances, setClearances] = useState<ClearanceRequest[]>([])
   const [loading, setLoading] = useState(true)
   const [activeTab, setActiveTab] = useState<TabKey>('pending')
+  const [searchQuery, setSearchQuery] = useState('')
 
   const sectionKey = user ? getUserSectionKey(user) : null
 
@@ -202,6 +203,19 @@ export default function ApproverDashboard() {
           </nav>
         </div>
 
+        {/* Search */}
+        {!loading && clearances.length > 0 && (
+          <div className="mb-4">
+            <input
+              type="text"
+              placeholder="Search by name, employee # or clearance ID…"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="w-full max-w-sm rounded-lg border border-gray-200 px-3 py-2 text-sm text-gray-800 placeholder-gray-400 focus:border-indigo-400 focus:ring-1 focus:ring-indigo-200 outline-none"
+            />
+          </div>
+        )}
+
         {/* Table */}
         {loading ? (
           <div className="overflow-x-auto">
@@ -285,7 +299,25 @@ export default function ApproverDashboard() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100">
-                {displayList.map((c) => {
+                {(() => {
+                  const q = searchQuery.trim().toLowerCase()
+                  const filtered = q
+                    ? displayList.filter((c) =>
+                        c.id.toLowerCase().includes(q) ||
+                        (c.employee?.full_name ?? '').toLowerCase().includes(q) ||
+                        (c.employee?.sf_employee_id ?? '').toLowerCase().includes(q)
+                      )
+                    : displayList
+                  if (filtered.length === 0 && q) {
+                    return (
+                      <tr>
+                        <td colSpan={7} className="px-4 py-8 text-center text-sm text-gray-400">
+                          No clearances match your search.
+                        </td>
+                      </tr>
+                    )
+                  }
+                  return filtered.map((c) => {
                   const secStatus = getSectionStatus(c)
                   return (
                     <tr
@@ -325,7 +357,8 @@ export default function ApproverDashboard() {
                       </td>
                     </tr>
                   )
-                })}
+                  })
+                })()}
               </tbody>
             </table>
           </div>
