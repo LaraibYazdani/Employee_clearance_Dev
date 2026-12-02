@@ -295,10 +295,11 @@ export default function SectionActionForm({
     if (isSubjectEmployee) return false
     if (user.roles.includes('SUPER_ADMIN')) return true
     if (user.roles.includes('HRBP') && !isDeptApproverUser) return false
-    // PM with no dept approver role: cannot approve dept items
-    if (user.roles.includes('PAYROLL_MANAGER') && !isDeptApproverUser) return false
+    // PM with no dept approver role: cannot approve dept items UNLESS server says they can_act
+    // (handles e.g. a LINE_MANAGER who also has PAYROLL_MANAGER role for a different company)
+    if (user.roles.includes('PAYROLL_MANAGER') && !isDeptApproverUser && !section.can_act) return false
     return true
-  }, [user, isReadOnly, isSubjectEmployee, isDeptApproverUser])
+  }, [user, isReadOnly, isSubjectEmployee, isDeptApproverUser, section.can_act])
 
   // Can a specific item be acted on by this user?
   const canActOnItem = (item: ItemRow): boolean => {
