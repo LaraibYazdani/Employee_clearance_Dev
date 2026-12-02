@@ -266,7 +266,7 @@ function parseUserResult(result: any, userId: string): SFUserProfile {
     email: result.email ?? `${userId}@packagesli.com`,
     title: result.title ?? '',
     payGrade: result.payGrade ?? '',
-    division: result.division ?? '',
+    division: (result.division && result.division !== 'N/A') ? result.division : '',
     department: [result.department, result.custom02].find((v) => v && v !== 'N/A') ?? '',
     hireDate: result.hireDate ?? null,
     dateOfBirth: result.dateOfBirth ?? null,
