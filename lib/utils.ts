@@ -93,6 +93,7 @@ export function hasAnyRole(user: User, roles: string[]): boolean {
 export function getUserSectionKey(user: User): string | null {
   if (!user?.roles) return null
   const roleToSection: Record<string, string> = {
+    PAYROLL_MANAGER: 'PAYROLL_MANAGER',
     DEPT_APPROVER_IR: 'IR_DEPT',
     DEPT_APPROVER_IT: 'IT_DEPT',
     DEPT_APPROVER_SUPPLY: 'SUPPLY_MGMT',

@@ -275,7 +275,11 @@ export const GET = withAuth(async (req: AuthenticatedRequest) => {
         ...s,
         items: s.clearance_items,
         // is_my_section: stored approver match, live assignment, or role-derived section key
-        is_my_section: s.approver_id === user.id || assignedSectionKeys.has(s.section_key),
+        is_my_section:
+          s.approver_id === user.id ||
+          assignedSectionKeys.has(s.section_key) ||
+          (isPayrollManager && s.section_key === 'PAYROLL_MANAGER') ||
+          (isLineManager && s.section_key === 'LINE_MANAGER'),
       })),
     }))
 

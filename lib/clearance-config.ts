@@ -12,6 +12,7 @@ export const SECTION_2_KEYS = [
 export const SECTION_3_KEYS = ['OD_DEPT', 'HR_DEPT', 'FINANCE'] as const
 
 export const SECTION_ROLE_MAP: Record<string, string> = {
+  'PAYROLL_MANAGER': 'PAYROLL_MANAGER',
   'LINE_MANAGER': 'LINE_MANAGER_APPROVER',
   'IR_DEPT': 'DEPT_APPROVER_IR',
   'IT_DEPT': 'DEPT_APPROVER_IT',

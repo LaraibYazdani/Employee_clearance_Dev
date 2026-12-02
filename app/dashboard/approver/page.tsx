@@ -86,11 +86,15 @@ export default function ApproverDashboard() {
 
   const getSectionStatus = (c: ClearanceRequest) => {
     if (!c.sections) return null
-    // Prefer server-tagged section, then fall back to role-derived key
-    const sec =
-      c.sections.find((s: any) => s.is_my_section) ??
-      (sectionKey ? c.sections.find((s) => s.section_key === sectionKey) : null)
-    return sec?.status ?? null
+    const mySections = (c.sections as any[]).filter((s) => s.is_my_section)
+    if (mySections.length > 0) {
+      // If any of my sections still needs action, that takes priority
+      if (mySections.some((s) => s.status === 'PENDING')) return 'PENDING'
+      if (mySections.every((s) => s.status === 'APPROVED' || s.status === 'DENIED')) return 'APPROVED'
+      return mySections[0].status
+    }
+    // Fallback to role-derived key
+    return sectionKey ? (c.sections.find((s) => s.section_key === sectionKey)?.status ?? null) : null
   }
 
   const pending = clearances.filter((c) => {
@@ -228,6 +232,7 @@ export default function ApproverDashboard() {
                     'Department',
                     'Date of Leaving',
                     'Days Until Leaving',
+                    'My Status',
                     'Clearance Status',
                     'Actions',
                   ].map((h) => (
@@ -242,7 +247,7 @@ export default function ApproverDashboard() {
               </thead>
               <tbody className="divide-y divide-gray-50">
                 {Array.from({ length: 4 }).map((_, i) => (
-                  <SkeletonRow key={i} cols={7} />
+                  <SkeletonRow key={i} cols={8} />
                 ))}
               </tbody>
             </table>
@@ -286,6 +291,7 @@ export default function ApproverDashboard() {
                     'Department',
                     'Date of Leaving',
                     'Days Until Leaving',
+                    'My Status',
                     'Clearance Status',
                     'Actions',
                   ].map((h) => (
@@ -311,7 +317,7 @@ export default function ApproverDashboard() {
                   if (filtered.length === 0 && q) {
                     return (
                       <tr>
-                        <td colSpan={7} className="px-4 py-8 text-center text-sm text-gray-400">
+                        <td colSpan={8} className="px-4 py-8 text-center text-sm text-gray-400">
                           No clearances match your search.
                         </td>
                       </tr>
@@ -340,6 +346,20 @@ export default function ApproverDashboard() {
                       </td>
                       <td className="px-4 py-3">
                         <DaysCell dateOfLeaving={c.date_of_leaving} />
+                      </td>
+                      <td className="px-4 py-3">
+                        {secStatus === 'APPROVED' || secStatus === 'DENIED' ? (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold bg-green-100 text-green-700 border border-green-200">
+                            <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}><path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" /></svg>
+                            Your part done
+                          </span>
+                        ) : secStatus === 'PENDING' ? (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold bg-yellow-100 text-yellow-700 border border-yellow-200">
+                            Action required
+                          </span>
+                        ) : (
+                          <span className="text-gray-400 text-xs">—</span>
+                        )}
                       </td>
                       <td className="px-4 py-3">
                         <Badge status={c.status} />
