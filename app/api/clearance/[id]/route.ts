@@ -190,6 +190,12 @@ export const GET = withAuth(async (req: AuthenticatedRequest, context: any) => {
           return lineManagerId === user.id || s.approver_id === user.id
         }
 
+        // PAYROLL_MANAGER role always grants can_act on PAYROLL_MANAGER section,
+        // regardless of whether item-level assignments exist on the section.
+        if (s.section_key === 'PAYROLL_MANAGER') {
+          return isPayrollManager
+        }
+
         if (sectionItems.size === 0) {
           const requiredRole = SECTION_ROLE_MAP[s.section_key]
           return requiredRole ? user.roles.includes(requiredRole) : false

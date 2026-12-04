@@ -88,8 +88,10 @@ export default function ApproverDashboard() {
     if (!c.sections) return null
     const mySections = (c.sections as any[]).filter((s) => s.is_my_section)
     if (mySections.length > 0) {
-      // If any of my sections still needs action, that takes priority
-      if (mySections.some((s) => s.status === 'PENDING')) return 'PENDING'
+      // Action still needed: at least one section is PENDING and user hasn't acted on their items
+      if (mySections.some((s) => s.status === 'PENDING' && !s.user_has_acted)) return 'PENDING'
+      // Waiting: user has acted but other approvers in the section haven't
+      if (mySections.some((s) => s.status === 'PENDING' && s.user_has_acted)) return 'WAITING'
       if (mySections.every((s) => s.status === 'APPROVED' || s.status === 'DENIED')) return 'APPROVED'
       return mySections[0].status
     }
@@ -99,8 +101,8 @@ export default function ApproverDashboard() {
 
   const pending = clearances.filter((c) => {
     const secStatus = getSectionStatus(c)
-    // Show in pending if my section still needs action
-    if (secStatus === 'PENDING') return true
+    // Show in pending if my section needs action OR if user has acted but others haven't
+    if (secStatus === 'PENDING' || secStatus === 'WAITING') return true
     // If no tagged section found, fall back to overall clearance status
     if (secStatus === null) return c.status !== 'COMPLETED' && c.status !== 'CANCELLED'
     return false
@@ -357,6 +359,10 @@ export default function ApproverDashboard() {
                           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold bg-yellow-100 text-yellow-700 border border-yellow-200">
                             Action required
                           </span>
+                        ) : secStatus === 'WAITING' ? (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold bg-blue-100 text-blue-700 border border-blue-200">
+                            Waiting on others
+                          </span>
                         ) : (
                           <span className="text-gray-400 text-xs">—</span>
                         )}
@@ -372,7 +378,7 @@ export default function ApproverDashboard() {
                           }
                           onClick={() => router.push(`/clearance/${c.id}?view=approvals`)}
                         >
-                          {secStatus === 'PENDING' ? 'Review' : 'View'}
+                          {secStatus === 'PENDING' ? 'Review' : secStatus === 'WAITING' ? 'View' : 'View'}
                         </Button>
                       </td>
                     </tr>

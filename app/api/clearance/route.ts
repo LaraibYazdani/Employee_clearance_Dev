@@ -130,8 +130,8 @@ export const GET = withAuth(async (req: AuthenticatedRequest) => {
     } else if (user.roles.includes('HRBP') && !isDeptApprover && !isLineManager) {
       // Pure HRBP (no dept approver role) — only see clearances they initiated
       where.initiated_by_hrbp_id = user.id
-    } else if (isPayrollManager && !isDeptApprover && !isLineManager) {
-      // Pure payroll manager (no DEPT_APPROVER role) — sees clearances pending their sign-off
+    } else if (isPayrollManager && !isDeptApprover && !isLineManager && !isFinanceManager) {
+      // Pure payroll manager (no DEPT_APPROVER / FINANCE_MANAGER role) — sees clearances pending their sign-off
       const pmAssignments = await prisma.approverAssignment.findMany({
         where: { approver_id: user.id, section_key: 'PAYROLL_MANAGER' },
         select: { company_code: true },
@@ -145,7 +145,7 @@ export const GET = withAuth(async (req: AuthenticatedRequest) => {
       ]
       where.status = { in: ['PENDING_PAYROLL', 'COMPLETED'] }
     } else if (isFinanceManager) {
-      // Finance Manager has view-only access to all clearances for their assigned company
+      // Finance Manager (possibly also PAYROLL_MANAGER) — sees all clearances for their company
       const fmAssignments = await prisma.approverAssignment.findMany({
         where: { approver_id: user.id, section_key: 'FINANCE_MANAGER' },
         select: { company_code: true },
@@ -154,6 +154,8 @@ export const GET = withAuth(async (req: AuthenticatedRequest) => {
       const fmCompanyCodes = fmAssignments.map((a) => a.company_code)
       if (fmCompanyCodes.length > 0) {
         where.employee = { company_code: { in: fmCompanyCodes } }
+        // Mark FINANCE_MANAGER sections as is_my_section for this user
+        assignedSectionKeys = new Set(['FINANCE_MANAGER'])
       }
       // No status filter — Finance Manager sees all statuses
     } else if (isDeptApprover || isLineManager) {
@@ -269,18 +271,43 @@ export const GET = withAuth(async (req: AuthenticatedRequest) => {
       },
     })
 
+    // Build a map of item-level assignments for the current user so we can compute
+    // user_has_acted (user approved all their items but section is still pending others)
+    const userItemMap = new Map<string, Set<string>>()
+    if (isPayrollManager || isFinanceManager) {
+      const userAssignments = await prisma.approverAssignment.findMany({
+        where: { approver_id: user.id, NOT: { item_key: 'section' } },
+        select: { section_key: true, item_key: true },
+      })
+      for (const a of userAssignments) {
+        if (!userItemMap.has(a.section_key)) userItemMap.set(a.section_key, new Set())
+        userItemMap.get(a.section_key)!.add(a.item_key)
+      }
+    }
+
     const normalized = clearances.map((c) => ({
       ...c,
-      sections: c.clearance_sections.map((s) => ({
-        ...s,
-        items: s.clearance_items,
-        // is_my_section: stored approver match, live assignment, or role-derived section key
-        is_my_section:
+      sections: c.clearance_sections.map((s) => {
+        const isMySection =
           s.approver_id === user.id ||
           assignedSectionKeys.has(s.section_key) ||
           (isPayrollManager && s.section_key === 'PAYROLL_MANAGER') ||
-          (isLineManager && s.section_key === 'LINE_MANAGER'),
-      })),
+          (isLineManager && s.section_key === 'LINE_MANAGER')
+
+        // user_has_acted: user has no remaining PENDING items assigned to them in this section
+        const userItemKeys = userItemMap.get(s.section_key) ?? new Set<string>()
+        const matchingItems = s.clearance_items.filter((item) => userItemKeys.has(item.item_key))
+        const user_has_acted = isMySection && matchingItems.length > 0
+          ? matchingItems.every((item) => item.status !== 'PENDING')
+          : false
+
+        return {
+          ...s,
+          items: s.clearance_items,
+          is_my_section: isMySection,
+          user_has_acted,
+        }
+      }),
     }))
 
     return NextResponse.json(normalized)
